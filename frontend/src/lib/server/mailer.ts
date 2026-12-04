@@ -240,3 +240,59 @@ export async function sendOtpAndSenderCopyEmails(params: {
     text: `HERITAGE (HEOSL) Sender OTP Copy\nRecipient: ${params.recipientEmail}\nFile: ${params.fileName}\nOTP: ${params.otpCode}`,
   }).catch(() => undefined);
 }
+
+/**
+ * Sent automatically when an Admin creates a new user account in User Management.
+ */
+export async function sendWelcomeUserEmail(params: {
+  to: string;
+  fullName: string;
+  role: 'ADMIN' | 'USER';
+  portalUrl: string;
+  resetUrl: string;
+}) {
+  const roleLabel = params.role === 'ADMIN' ? 'Admin' : 'User';
+  const subject = '[HEOSL] You have been granted access to HERITAGE Secure File Sharing';
+  const html = wrapBrandedLayout(
+    subject,
+    `<h1 style="margin:0 0 12px;font-family:Georgia,serif;font-size:22px;color:#4C4C4E;">Welcome to HERITAGE (HEOSL) File Sharing</h1>
+     <p style="margin:0 0 14px;">Hello <strong>${escapeHtml(params.fullName)}</strong>,</p>
+     <p style="margin:0 0 14px;">You have been granted <strong>${roleLabel}</strong> access to the <strong>HERITAGE (HEOSL) Secure File-Sharing Portal</strong> by your administrator.</p>
+     <div style="margin:16px 0;padding:14px 16px;background:#F4F6FB;border:1px solid #DCE2F0;border-radius:5px;font-size:13px;line-height:1.7;">
+       <div><strong>Account Email:</strong> ${escapeHtml(params.to)}</div>
+       <div><strong>Assigned Role:</strong> ${roleLabel}</div>
+       <div><strong>Portal Link:</strong> <a href="${escapeHtml(params.portalUrl)}" style="color:#1C306F;">${escapeHtml(params.portalUrl)}</a></div>
+     </div>
+     <p style="margin:14px 0;">Because your account was created with a temporary password, please click the button below to set your own permanent password before signing in:</p>
+     <div style="text-align:center;margin:24px 0;">
+       <a href="${escapeHtml(params.resetUrl)}" style="display:inline-block;background:#1C306F;color:#FFFFFF;text-decoration:none;font-weight:700;font-size:14px;padding:13px 28px;border-radius:5px;">Set My Password</a>
+     </div>
+     <p style="font-size:12px;color:#6B7280;word-break:break-all;">This single-use link is valid for 24 hours. Direct link:<br/><a href="${escapeHtml(params.resetUrl)}" style="color:#1C306F;">${escapeHtml(params.resetUrl)}</a></p>`,
+  );
+  const text = `Hello ${params.fullName},\n\nYou have been granted ${roleLabel} access to the HERITAGE (HEOSL) Secure File-Sharing Portal.\n\nAccount Email: ${params.to}\nPortal URL: ${params.portalUrl}\n\nSet your permanent password using this single-use link (valid 24 hours):\n${params.resetUrl}`;
+  await sendMail({ to: params.to, subject, html, text });
+}
+
+/**
+ * Sent when a registered user submits Forgot Password on the login page.
+ */
+export async function sendForgotPasswordEmail(params: {
+  to: string;
+  fullName: string;
+  resetUrl: string;
+}) {
+  const subject = '[HEOSL] Reset your HERITAGE File Sharing password';
+  const html = wrapBrandedLayout(
+    subject,
+    `<h1 style="margin:0 0 12px;font-family:Georgia,serif;font-size:22px;color:#4C4C4E;">Password Reset Request</h1>
+     <p style="margin:0 0 14px;">Hello <strong>${escapeHtml(params.fullName)}</strong>,</p>
+     <p style="margin:0 0 14px;">We received a request to reset the password for your HERITAGE (HEOSL) File Sharing account (<strong>${escapeHtml(params.to)}</strong>).</p>
+     <div style="text-align:center;margin:24px 0;">
+       <a href="${escapeHtml(params.resetUrl)}" style="display:inline-block;background:#1C306F;color:#FFFFFF;text-decoration:none;font-weight:700;font-size:14px;padding:13px 28px;border-radius:5px;">Reset Password</a>
+     </div>
+     <p style="font-size:12.5px;color:#6B7280;">This single-use reset link expires in <strong>30 minutes</strong>. If you did not request a password reset, you can safely ignore this email.</p>
+     <p style="font-size:12px;color:#6B7280;word-break:break-all;">Direct link: <a href="${escapeHtml(params.resetUrl)}" style="color:#1C306F;">${escapeHtml(params.resetUrl)}</a></p>`,
+  );
+  const text = `Hello ${params.fullName},\n\nReset your HERITAGE (HEOSL) File Sharing password using this single-use link (valid 30 minutes):\n${params.resetUrl}\n\nIf you did not request this, please ignore this email.`;
+  await sendMail({ to: params.to, subject, html, text });
+}

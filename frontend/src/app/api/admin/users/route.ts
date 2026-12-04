@@ -3,20 +3,19 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { appendAuditLog } from '@/lib/server/audit';
 import { getClientIp, getSessionUser, jsonError, verifyCsrf } from '@/lib/server/auth';
-import { getSupabaseAdmin, serverConfig } from '@/lib/server/supabase';
+import { createPasswordResetToken } from '@/lib/server/crypto';
+import { sendWelcomeUserEmail } from '@/lib/server/mailer';
+import { getPublicAppUrl, getSupabaseAdmin, serverConfig } from '@/lib/server/supabase';
 
 export const runtime = 'nodejs';
 
 const createUserSchema = z.object({
-  email: z.string().trim().email().max(255),
-  fullName: z.string().trim().min(2).max(160),
+  email: z.string().trim().email('Valid email address required').max(255),
+  fullName: z.string().trim().min(2, 'Full name is required').max(160),
   password: z
     .string()
-    .min(12, 'Password must be at least 12 characters')
-    .max(128)
-    .regex(/[A-Z]/, 'Must include an uppercase letter')
-    .regex(/[a-z]/, 'Must include a lowercase letter')
-    .regex(/[0-9]/, 'Must include a number'),
+    .min(8, 'Temporary password must be at least 8 characters')
+    .max(128),
   role: z.enum(['ADMIN', 'USER']).default('USER'),
 });
 
@@ -100,6 +99,35 @@ export async function POST(req: NextRequest) {
     return jsonError(error?.message || 'Failed to create user', 500, 'DB_ERROR');
   }
 
+  // Generate 24-hour single-use password setup link and email the new user
+  const appUrl = getPublicAppUrl(req);
+  const resetToken = createPasswordResetToken({
+    userId: created.id as string,
+    email: created.email as string,
+    currentPasswordHash: passwordHash,
+    purpose: 'welcome',
+    ttlMinutes: 24 * 60,
+  });
+  const resetUrl = `${appUrl}/reset-password/${resetToken}`;
+  const portalUrl = `${appUrl}/login`;
+
+  let welcomeEmailSent = false;
+  let welcomeEmailError: string | undefined;
+
+  try {
+    await sendWelcomeUserEmail({
+      to: created.email as string,
+      fullName: created.full_name as string,
+      role: (created.role === 'ADMIN' ? 'ADMIN' : 'USER') as 'ADMIN' | 'USER',
+      portalUrl,
+      resetUrl,
+    });
+    welcomeEmailSent = true;
+  } catch (mailErr) {
+    welcomeEmailError =
+      mailErr instanceof Error ? mailErr.message : 'Unable to send welcome email';
+  }
+
   await appendAuditLog({
     eventType: 'USER_CREATED',
     actorUserId: actor.id,
@@ -107,7 +135,12 @@ export async function POST(req: NextRequest) {
     fileName: `${created.email} (${created.role})`,
     ipAddress: getClientIp(req),
     userAgent: req.headers.get('user-agent'),
-    metadata: { targetUserId: created.id, targetEmail: created.email, role: created.role },
+    metadata: {
+      targetUserId: created.id,
+      targetEmail: created.email,
+      role: created.role,
+      welcomeEmailSent,
+    },
   });
 
   return NextResponse.json(
@@ -120,6 +153,8 @@ export async function POST(req: NextRequest) {
         isActive: created.is_active,
         createdAt: created.created_at,
       },
+      welcomeEmailSent,
+      ...(welcomeEmailError ? { welcomeEmailError } : {}),
     },
     { status: 201 },
   );

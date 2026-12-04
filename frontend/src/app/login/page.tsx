@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Eye, EyeOff, Lock, Mail, ShieldCheck, AlertCircle } from 'lucide-react';
 import {
@@ -155,12 +156,20 @@ export default function LoginPage() {
                   </div>
 
                   <div>
-                    <label
-                      htmlFor="password"
-                      className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-heosl-charcoal"
-                    >
-                      Password
-                    </label>
+                    <div className="mb-1.5 flex items-center justify-between">
+                      <label
+                        htmlFor="password"
+                        className="block text-xs font-semibold uppercase tracking-wider text-heosl-charcoal"
+                      >
+                        Password
+                      </label>
+                      <Link
+                        href="/forgot-password"
+                        className="text-xs font-semibold text-heosl-navy hover:underline"
+                      >
+                        Forgot password?
+                      </Link>
+                    </div>
                     <div className="relative">
                       <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-heosl-slate" />
                       <input

@@ -96,3 +96,69 @@ export function maskEmail(email: string): string {
   const visible = local.length <= 2 ? local[0] : local.slice(0, 2);
   return `${visible}***@${domain}`;
 }
+
+export interface PasswordResetTokenPayload {
+  sub: string;
+  email: string;
+  purpose: 'welcome' | 'forgot';
+  exp: number;
+}
+
+/**
+ * Generates a single-use password-reset token signed with server secret + the user's current password hash.
+ * The moment the password is changed, the signature becomes invalid automatically (strictly single-use).
+ */
+export function createPasswordResetToken(params: {
+  userId: string;
+  email: string;
+  currentPasswordHash: string;
+  purpose: 'welcome' | 'forgot';
+  ttlMinutes: number;
+}): string {
+  const payload: PasswordResetTokenPayload = {
+    sub: params.userId,
+    email: params.email.toLowerCase(),
+    purpose: params.purpose,
+    exp: Math.floor(Date.now() / 1000) + params.ttlMinutes * 60,
+  };
+  const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+  const signingKey = `${serverConfig.jwtSecret}:pwreset:${params.currentPasswordHash}`;
+  const sig = crypto.createHmac('sha256', signingKey).update(encoded).digest('base64url');
+  return `${encoded}.${sig}`;
+}
+
+export function decodePasswordResetPayload(token: string): PasswordResetTokenPayload | null {
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  try {
+    const parsed = JSON.parse(
+      Buffer.from(parts[0], 'base64url').toString('utf8'),
+    ) as PasswordResetTokenPayload;
+    if (!parsed.sub || !parsed.email || !parsed.exp) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function verifyPasswordResetToken(
+  token: string,
+  currentPasswordHash: string,
+): { valid: true; payload: PasswordResetTokenPayload } | { valid: false; reason: 'INVALID' | 'EXPIRED' } {
+  const parts = token.split('.');
+  if (parts.length !== 2) return { valid: false, reason: 'INVALID' };
+  const [encoded, sig] = parts;
+
+  const signingKey = `${serverConfig.jwtSecret}:pwreset:${currentPasswordHash}`;
+  const expected = crypto.createHmac('sha256', signingKey).update(encoded).digest('base64url');
+  if (!timingSafeEqualStr(sig, expected)) {
+    return { valid: false, reason: 'INVALID' };
+  }
+
+  const payload = decodePasswordResetPayload(token);
+  if (!payload) return { valid: false, reason: 'INVALID' };
+  if (payload.exp < Math.floor(Date.now() / 1000)) {
+    return { valid: false, reason: 'EXPIRED' };
+  }
+  return { valid: true, payload };
+}

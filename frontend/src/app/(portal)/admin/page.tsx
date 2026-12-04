@@ -114,6 +114,7 @@ export default function AdminPage() {
   const [newPassword, setNewPassword] = useState('');
   const [newRole, setNewRole] = useState<'USER' | 'ADMIN'>('USER');
   const [userError, setUserError] = useState<string | null>(null);
+  const [userNotice, setUserNotice] = useState<string | null>(null);
   const [creatingUser, setCreatingUser] = useState(false);
   const [resetTarget, setResetTarget] = useState<AdminUserRow | null>(null);
   const [resetPasswordVal, setResetPasswordVal] = useState('');
@@ -200,9 +201,14 @@ export default function AdminPage() {
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
     setUserError(null);
+    setUserNotice(null);
     setCreatingUser(true);
     try {
-      await apiRequest('/api/admin/users', {
+      const res = await apiRequest<{
+        user: { email: string };
+        welcomeEmailSent?: boolean;
+        welcomeEmailError?: string;
+      }>('/api/admin/users', {
         method: 'POST',
         body: JSON.stringify({
           email: newEmail,
@@ -211,6 +217,13 @@ export default function AdminPage() {
           role: newRole,
         }),
       });
+      setUserNotice(
+        res.welcomeEmailSent
+          ? `Account created for ${res.user.email}. A welcome email with a password-setup link has been sent.`
+          : `Account created for ${res.user.email}${
+              res.welcomeEmailError ? ` (welcome email warning: ${res.welcomeEmailError})` : '.'
+            }`,
+      );
       setNewEmail('');
       setNewName('');
       setNewPassword('');
@@ -424,6 +437,12 @@ export default function AdminPage() {
             </div>
           )}
 
+          {userNotice && (
+            <div className="rounded-[5px] border border-heosl-navy/25 bg-heosl-tint px-4 py-2.5 text-xs font-medium text-heosl-navy">
+              {userNotice}
+            </div>
+          )}
+
           {showCreateUser && (
             <Card className="p-5">
               <h3 className="font-serif text-base font-bold text-heosl-charcoal">
@@ -460,15 +479,15 @@ export default function AdminPage() {
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-heosl-charcoal">
-                    Initial Password (12+ chars)
+                    Temporary Password (8+ chars)
                   </label>
                   <input
                     type="password"
                     required
-                    minLength={12}
+                    minLength={8}
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="Upper, lower & digit"
+                    placeholder="Temporary password"
                     className="w-full rounded-[5px] border border-heosl-border px-3 py-2 text-sm focus:border-heosl-navy focus:outline-none"
                   />
                 </div>
