@@ -16,6 +16,7 @@ import {
   generateSecureToken,
   generateSixDigitOtp,
   hashOtp,
+  isAllowedArchiveFile,
   sanitizeFileName,
   sha256Hex,
 } from '../../utils/crypto';
@@ -37,12 +38,10 @@ export const initUploadSchema = z.object({
 });
 
 function normalizeMimeType(fileName: string, rawMime?: string): string {
-  if (rawMime && rawMime.trim()) return rawMime.trim().slice(0, 160);
   const lower = fileName.toLowerCase();
   if (lower.endsWith('.zip')) return 'application/zip';
-  if (lower.endsWith('.gz') || lower.endsWith('.tgz')) return 'application/gzip';
-  if (lower.endsWith('.7z')) return 'application/x-7z-compressed';
   if (lower.endsWith('.rar')) return 'application/vnd.rar';
+  if (rawMime && rawMime.trim()) return rawMime.trim().slice(0, 160);
   return 'application/octet-stream';
 }
 
@@ -60,6 +59,13 @@ function computeFileSha256(filePath: string): Promise<string> {
 
 export const uploadsService = {
   async initSession(senderId: string, input: InitUploadInput) {
+    if (!isAllowedArchiveFile(input.fileName)) {
+      throw new BadRequestError(
+        'Only .zip and .rar archive files are allowed. Other file types (PNG, PDF, Word, etc.) are not permitted.',
+        'INVALID_FILE_TYPE',
+      );
+    }
+
     const expiresAt = new Date(input.expiresAt);
     const now = new Date();
     const minExpiry = new Date(now.getTime() + 5 * 60 * 1000);
@@ -122,6 +128,18 @@ export const uploadsService = {
 
     if (session.status === UploadSessionStatus.COMPLETED) {
       return null;
+    }
+
+    if (!isAllowedArchiveFile(session.originalName)) {
+      await fsp.unlink(tusFilePath).catch(() => undefined);
+      await prisma.uploadSession.update({
+        where: { id: session.id },
+        data: { status: UploadSessionStatus.ABORTED },
+      });
+      throw new BadRequestError(
+        'Only .zip and .rar archive files are allowed. Other file types (PNG, PDF, Word, etc.) are not permitted.',
+        'INVALID_FILE_TYPE',
+      );
     }
 
     const stat = await fsp.stat(tusFilePath);

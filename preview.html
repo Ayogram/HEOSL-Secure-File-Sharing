@@ -864,18 +864,18 @@
           <form id="uploadForm" class="upload-grid">
             <div style="display:flex;flex-direction:column;gap:20px;">
               <div class="card" style="padding:24px;">
-                <h3 class="serif" style="font-size:19px;color:var(--charcoal);margin-bottom:14px;">1. Select File (Max 1.5 GB)</h3>
-                <input type="file" id="fileInput" class="hidden" />
+                <h3 class="serif" style="font-size:19px;color:var(--charcoal);margin-bottom:14px;">1. Select Archive File (.zip / .rar — Max 1.5 GB)</h3>
+                <input type="file" id="fileInput" accept=".zip,.rar,application/zip,application/x-zip-compressed,application/vnd.rar,application/x-rar-compressed" class="hidden" />
                 <div id="dropzone" class="dropzone" onclick="document.getElementById('fileInput').click()">
                   <div class="drop-icon">
                     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
                   </div>
                   <div id="dropzoneLabel">
                     <div style="font-size:14.5px;font-weight:600;color:var(--charcoal);">
-                      Drag and drop any file here, or <span style="color:var(--navy);text-decoration:underline;">browse computer</span>
+                      Drag and drop your <strong>.zip</strong> or <strong>.rar</strong> file here, or <span style="color:var(--navy);text-decoration:underline;">browse computer</span>
                     </div>
                     <p style="font-size:12px;color:var(--slate);margin-top:6px;">
-                      All file types accepted including <strong>.zip</strong> archives, PDFs, Office docs &amp; datasets &bull; Up to 1.5 GB
+                      Only <strong>.zip</strong> and <strong>.rar</strong> archive files are accepted &bull; PNG, PDF, Word &amp; other formats are blocked &bull; Up to 1.5 GB
                     </p>
                   </div>
                 </div>
@@ -1768,6 +1768,14 @@
       const err = document.getElementById('uploadError');
       err.classList.add('hidden');
       if (!file) return;
+      const trimmedName = (file.name || '').trim();
+      if (trimmedName.length <= 4 || trimmedName.startsWith('.') || !/\.(zip|rar)$/i.test(trimmedName)) {
+        pickedFile = null;
+        fileInput.value = '';
+        err.textContent = `Only .zip and .rar archive files are allowed. "${file.name}" is not permitted (PNG, PDF, Word, and other file types are blocked).`;
+        err.classList.remove('hidden');
+        return;
+      }
       if (file.size <= 0) {
         err.textContent = 'Cannot upload an empty (0 B) file.'; err.classList.remove('hidden'); return;
       }
@@ -2090,10 +2098,10 @@
       document.getElementById('submitUploadBtn').disabled = false;
       document.getElementById('dropzoneLabel').innerHTML = `
         <div style="font-size:14.5px;font-weight:600;color:var(--charcoal);">
-          Drag and drop any file here, or <span style="color:var(--navy);text-decoration:underline;">browse computer</span>
+          Drag and drop your <strong>.zip</strong> or <strong>.rar</strong> file here, or <span style="color:var(--navy);text-decoration:underline;">browse computer</span>
         </div>
         <p style="font-size:12px;color:var(--slate);margin-top:6px;">
-          Chunked resumable transfer &bull; Up to 1.5 GB per file &bull; Pause, resume &amp; automatic retry
+          Only <strong>.zip</strong> and <strong>.rar</strong> archive files are accepted &bull; PNG, PDF, Word &amp; other formats are blocked &bull; Up to 1.5 GB
         </p>`;
       document.getElementById('uploadSuccessCard').classList.add('hidden');
       document.getElementById('uploadForm').classList.remove('hidden');

@@ -33,6 +33,7 @@ interface QuotaInfo {
 type ExpiryPreset = '1h' | '24h' | '7d' | '30d' | 'custom';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const ALLOWED_ARCHIVE_REGEX = /\.(zip|rar)$/i;
 const DEFAULT_MAX_FILE_SIZE = Number(
   process.env.NEXT_PUBLIC_MAX_FILE_SIZE_BYTES || 1610612736,
 );
@@ -119,6 +120,19 @@ export default function UploadPage() {
   const handleFilePick = (file: File | null) => {
     setError(null);
     if (!file) return;
+    const trimmedName = file.name.trim();
+    if (
+      trimmedName.length <= 4 ||
+      trimmedName.startsWith('.') ||
+      !ALLOWED_ARCHIVE_REGEX.test(trimmedName)
+    ) {
+      setSelectedFile(null);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      setError(
+        `Only .zip and .rar archive files are allowed. "${file.name}" is not permitted (PNG, PDF, Word, and other file types are blocked).`,
+      );
+      return;
+    }
     if (file.size <= 0) {
       setError('Cannot upload an empty (0 byte) file.');
       return;
@@ -200,7 +214,15 @@ export default function UploadPage() {
     }
 
     if (!selectedFile) {
-      setError('Please select a file to upload.');
+      setError('Please select a .zip or .rar archive file to upload.');
+      return;
+    }
+    if (
+      selectedFile.name.trim().length <= 4 ||
+      selectedFile.name.trim().startsWith('.') ||
+      !ALLOWED_ARCHIVE_REGEX.test(selectedFile.name.trim())
+    ) {
+      setError('Only .zip and .rar archive files are allowed.');
       return;
     }
 
@@ -234,11 +256,12 @@ export default function UploadPage() {
       setSpeedBps(0);
       setEtaSeconds(null);
 
-      const resolvedMime =
-        selectedFile.type ||
-        (selectedFile.name.toLowerCase().endsWith('.zip')
-          ? 'application/zip'
-          : 'application/octet-stream');
+      const lowerName = selectedFile.name.toLowerCase();
+      const resolvedMime = lowerName.endsWith('.zip')
+        ? 'application/zip'
+        : lowerName.endsWith('.rar')
+          ? 'application/vnd.rar'
+          : selectedFile.type || 'application/octet-stream';
 
       // Step 1: Initialize upload session & reserve quota (supports both Supabase Signed URL on Vercel and tus on self-hosted Express)
       const init = await apiRequest<{
@@ -658,7 +681,7 @@ export default function UploadPage() {
           <div className="space-y-6 lg:col-span-7">
             <Card className="p-6">
               <h2 className="font-serif text-lg font-bold text-heosl-charcoal">
-                1. Select File (Max 1.5 GB)
+                1. Select Archive File (.zip / .rar — Max {formatBytes(maxFileBytes)})
               </h2>
               <div className="mt-2 mb-4 w-36">
                 <WaveDivider tone="navy" />
@@ -691,6 +714,7 @@ export default function UploadPage() {
                 <input
                   ref={fileInputRef}
                   type="file"
+                  accept=".zip,.rar,application/zip,application/x-zip-compressed,application/vnd.rar,application/x-rar-compressed"
                   className="hidden"
                   disabled={phase !== 'IDLE' || isQuotaFull}
                   onChange={(e) => handleFilePick(e.target.files?.[0] ?? null)}
@@ -721,12 +745,13 @@ export default function UploadPage() {
                 ) : (
                   <div className="mt-4">
                     <p className="text-sm font-semibold text-heosl-charcoal">
-                      Drag and drop your file here, or <span className="text-heosl-navy underline">browse</span>
+                      Drag and drop your <strong>.zip</strong> or <strong>.rar</strong> file here, or{' '}
+                      <span className="text-heosl-navy underline">browse</span>
                     </p>
                     <p className="mt-1 text-xs text-heosl-slate">
-                      All file types supported including <strong>.zip</strong> archives, PDFs, Office
-                      docs &amp; datasets up to {formatBytes(maxFileBytes)} with pause/resume &amp;
-                      auto-retry.
+                      Only <strong>.zip</strong> and <strong>.rar</strong> archive files are allowed
+                      (up to {formatBytes(maxFileBytes)}). Images (PNG/JPG), PDFs, Word documents,
+                      and other file types are blocked.
                     </p>
                   </div>
                 )}

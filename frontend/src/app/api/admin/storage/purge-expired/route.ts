@@ -29,8 +29,18 @@ export async function POST(req: NextRequest) {
     const sender = Array.isArray(file.sender) ? file.sender[0] : file.sender;
     const recipients = (file.recipients || []) as Array<{ email: string; token_hash: string }>;
 
-    await supabase.storage.from(STORAGE_BUCKET).remove([file.storage_key]);
-    await supabase.from('files').delete().eq('id', file.id);
+    const { error: storageErr } = await supabase.storage
+      .from(STORAGE_BUCKET)
+      .remove([file.storage_key]);
+    if (storageErr) {
+      console.warn('[HEOSL Purge] Storage remove warning:', storageErr.message);
+    }
+
+    const { error: deleteErr } = await supabase.from('files').delete().eq('id', file.id);
+    if (deleteErr) {
+      console.error('[HEOSL Purge] Failed deleting expired file row:', file.id, deleteErr.message);
+      continue;
+    }
 
     await appendAuditLog({
       eventType: 'FILE_EXPIRED_PURGED',

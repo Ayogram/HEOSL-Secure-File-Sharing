@@ -41,12 +41,24 @@ export async function DELETE(
   const deletedAt = new Date().toISOString();
 
   // 1. Delete binary from Supabase Storage
-  await supabase.storage.from(STORAGE_BUCKET).remove([file.storage_key]);
+  const { error: storageErr } = await supabase.storage
+    .from(STORAGE_BUCKET)
+    .remove([file.storage_key]);
+  if (storageErr) {
+    console.warn('[HEOSL Delete] Storage remove warning:', storageErr.message);
+  }
 
-  // 2. Hard-delete from files table (cascades to recipients & otp_tokens)
-  await supabase.from('files').delete().eq('id', file.id);
+  // 2. Hard-delete from public.files table (cascades to recipients, otp_tokens & download_logs)
+  const { error: deleteErr } = await supabase.from('files').delete().eq('id', file.id);
+  if (deleteErr) {
+    return jsonError(
+      `Failed to delete file record from database: ${deleteErr.message}`,
+      500,
+      'DB_DELETE_ERROR',
+    );
+  }
 
-  // 3. Permanently record FILE_DELETED in append-only audit_logs
+  // 3. Permanently record FILE_DELETED in append-only audit_logs (retains filename & text metadata forever)
   await appendAuditLog({
     eventType: 'FILE_DELETED',
     fileId: file.id,

@@ -7,12 +7,13 @@ import {
   generateSecureToken,
   generateSixDigitOtp,
   hashOtp,
+  isAllowedArchiveFile,
   normalizeMimeType,
   sanitizeFileName,
   sha256Hex,
 } from '@/lib/server/crypto';
 import { sendDownloadLinkEmail } from '@/lib/server/mailer';
-import { getPublicAppUrl, getSupabaseAdmin, serverConfig } from '@/lib/server/supabase';
+import { getPublicAppUrl, getSupabaseAdmin, serverConfig, STORAGE_BUCKET } from '@/lib/server/supabase';
 
 export const runtime = 'nodejs';
 
@@ -40,6 +41,18 @@ export async function POST(req: NextRequest) {
     }
 
     const input = parsed.data;
+    const supabase = getSupabaseAdmin();
+
+    if (!isAllowedArchiveFile(input.fileName)) {
+      // Defense-in-depth: remove any unauthorized uploaded object from storage
+      await supabase.storage.from(STORAGE_BUCKET).remove([input.storageKey]);
+      return jsonError(
+        'Only .zip and .rar archive files are allowed. Other file types (PNG, PDF, Word, etc.) are not permitted.',
+        400,
+        'INVALID_FILE_TYPE',
+      );
+    }
+
     const sanitizedName = sanitizeFileName(input.fileName);
     const mimeType = normalizeMimeType(input.fileName, input.mimeType);
     const uniqueRecipients = Array.from(
@@ -50,7 +63,6 @@ export async function POST(req: NextRequest) {
       Date.now() + serverConfig.otpTtlMinutes * 60 * 1000,
     ).toISOString();
 
-    const supabase = getSupabaseAdmin();
     const { data: fileRow, error: fileErr } = await supabase
       .from('files')
       .insert({

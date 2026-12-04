@@ -39,13 +39,22 @@ export function sanitizeFileName(rawName: string): string {
   return cleaned.slice(0, 240);
 }
 
+export const ALLOWED_ARCHIVE_REGEX = /\.(zip|rar)$/i;
+
+/**
+ * Strictly allows ONLY .zip and .rar archive files.
+ * Rejects images (PNG/JPG), PDFs, Word docs, executables, double extensions (e.g. .zip.exe), and dot-only names.
+ */
+export function isAllowedArchiveFile(fileName: string): boolean {
+  const clean = sanitizeFileName(fileName);
+  return clean.length > 4 && !clean.startsWith('.') && ALLOWED_ARCHIVE_REGEX.test(clean);
+}
+
 export function normalizeMimeType(fileName: string, rawMime?: string): string {
-  if (rawMime && rawMime.trim()) return rawMime.trim().slice(0, 160);
   const lower = fileName.toLowerCase();
   if (lower.endsWith('.zip')) return 'application/zip';
-  if (lower.endsWith('.gz') || lower.endsWith('.tgz')) return 'application/gzip';
-  if (lower.endsWith('.7z')) return 'application/x-7z-compressed';
   if (lower.endsWith('.rar')) return 'application/vnd.rar';
+  if (rawMime && rawMime.trim()) return rawMime.trim().slice(0, 160);
   return 'application/octet-stream';
 }
 

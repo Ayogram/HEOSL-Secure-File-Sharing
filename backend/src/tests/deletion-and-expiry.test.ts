@@ -9,7 +9,7 @@ process.env.NODE_ENV = 'test';
 
 import { assertSenderCanDelete } from '../modules/files/files.service';
 import { deriveFileStatus } from '../modules/dashboard/fileTimeline.service';
-import { sanitizeFileName } from '../utils/crypto';
+import { isAllowedArchiveFile, sanitizeFileName } from '../utils/crypto';
 import { ForbiddenError } from '../utils/errors';
 
 describe('Deletion rules, expiry handling & filename sanitization', () => {
@@ -72,5 +72,22 @@ describe('Deletion rules, expiry handling & filename sanitization', () => {
     expect(sanitizeFileName('..\\..\\Windows\\System32\\cmd.exe')).toBe('cmd.exe');
     expect(sanitizeFileName('Q4 Report <Final>: 2026?.pdf')).toBe('Q4 Report _Final__ 2026_.pdf');
     expect(sanitizeFileName('..')).toBe('unnamed-file');
+  });
+
+  it('strictly allows ONLY .zip and .rar archive files and blocks all other formats', () => {
+    expect(isAllowedArchiveFile('seismic-package.zip')).toBe(true);
+    expect(isAllowedArchiveFile('Q4_REPORT.ZIP')).toBe(true);
+    expect(isAllowedArchiveFile('well_logs.rar')).toBe(true);
+    expect(isAllowedArchiveFile('ARCHIVE.RAR')).toBe(true);
+
+    expect(isAllowedArchiveFile('logo.png')).toBe(false);
+    expect(isAllowedArchiveFile('photo.jpg')).toBe(false);
+    expect(isAllowedArchiveFile('contract.pdf')).toBe(false);
+    expect(isAllowedArchiveFile('proposal.docx')).toBe(false);
+    expect(isAllowedArchiveFile('sheet.xlsx')).toBe(false);
+    expect(isAllowedArchiveFile('archive.7z')).toBe(false);
+    expect(isAllowedArchiveFile('payload.zip.exe')).toBe(false);
+    expect(isAllowedArchiveFile('.zip')).toBe(false);
+    expect(isAllowedArchiveFile('.rar')).toBe(false);
   });
 });

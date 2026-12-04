@@ -60,3 +60,14 @@ export function sanitizeFileName(rawName: string): string {
 
   return cleaned.slice(0, 240);
 }
+
+export const ALLOWED_ARCHIVE_REGEX = /\.(zip|rar)$/i;
+
+/**
+ * Strictly allows ONLY .zip and .rar archive files.
+ * Rejects images (PNG/JPG), PDFs, Word docs, executables, double extensions, and dot-only names.
+ */
+export function isAllowedArchiveFile(fileName: string): boolean {
+  const clean = sanitizeFileName(fileName);
+  return clean.length > 4 && !clean.startsWith('.') && ALLOWED_ARCHIVE_REGEX.test(clean);
+}

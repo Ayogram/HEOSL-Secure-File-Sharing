@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getSessionUser, jsonError, verifyCsrf } from '@/lib/server/auth';
-import { normalizeMimeType, sanitizeFileName } from '@/lib/server/crypto';
+import { isAllowedArchiveFile, normalizeMimeType, sanitizeFileName } from '@/lib/server/crypto';
 import { getSupabaseAdmin, serverConfig, STORAGE_BUCKET } from '@/lib/server/supabase';
 import { getStorageSnapshot } from '@/lib/server/timeline';
 
@@ -31,6 +31,14 @@ export async function POST(req: NextRequest) {
     }
 
     const input = parsed.data;
+    if (!isAllowedArchiveFile(input.fileName)) {
+      return jsonError(
+        'Only .zip and .rar archive files are allowed. Other file types (PNG, PDF, Word, etc.) are not permitted.',
+        400,
+        'INVALID_FILE_TYPE',
+      );
+    }
+
     const expiresAt = new Date(input.expiresAt);
     if (Number.isNaN(expiresAt.getTime()) || expiresAt.getTime() <= Date.now() + 60_000) {
       return jsonError('Expiry date/time must be in the future.', 400, 'INVALID_EXPIRY');
