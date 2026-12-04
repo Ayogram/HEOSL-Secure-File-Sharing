@@ -705,19 +705,19 @@ export default function AdminPage() {
 
           <Card className="overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[980px] border-collapse text-left text-xs">
+              <table className="w-full min-w-[1140px] border-collapse text-left text-xs">
                 <thead>
                   <tr className="border-b border-heosl-border bg-heosl-bg text-[11px] font-bold uppercase tracking-wider text-heosl-charcoal">
                     <th className="px-3 py-3">ID</th>
                     <th className="px-3 py-3">Timestamp</th>
                     <th className="px-3 py-3">Event</th>
-                    <th className="min-w-[180px] px-3 py-3">File Name &amp; Lifecycle</th>
+                    <th className="min-w-[190px] px-3 py-3">File Name &amp; Lifecycle</th>
                     <th className="px-3 py-3">Size</th>
-                    <th className="min-w-[180px] px-3 py-3">Owner / Actor</th>
-                    <th className="min-w-[190px] px-3 py-3">Recipients</th>
+                    <th className="min-w-[190px] px-3 py-3">Owner / Actor</th>
+                    <th className="min-w-[200px] px-3 py-3">Recipients</th>
                     <th className="px-3 py-3">Accessed At</th>
                     <th className="px-3 py-3">Downloaded At</th>
-                    <th className="px-3 py-3">IP</th>
+                    <th className="min-w-[140px] px-3 py-3">IP Address</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-heosl-border/70">
@@ -797,7 +797,7 @@ export default function AdminPage() {
                         <td className="whitespace-nowrap px-3 py-3 tabular-nums text-heosl-slate">
                           {formatDateTime(row.downloadedAt)}
                         </td>
-                        <td className="break-all whitespace-normal px-3 py-3 font-mono text-[11px] text-heosl-slate">
+                        <td className="min-w-[140px] whitespace-nowrap px-3 py-3 font-mono text-[11px] text-heosl-slate">
                           {row.ipAddress || '—'}
                         </td>
                       </tr>
