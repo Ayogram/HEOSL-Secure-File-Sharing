@@ -1,0 +1,72 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --brand-navy: #1C306F;
+  --brand-navy-deep: #13204C;
+  --brand-navy-mid: #3B5294;
+  --brand-charcoal: #4C4C4E;
+  --brand-white: #FFFFFF;
+  --brand-bg: #F4F6FB;
+  --brand-border: #DCE2F0;
+}
+
+html,
+body {
+  background-color: var(--brand-bg);
+  color: #1F2430;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  -webkit-font-smoothing: antialiased;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle logo-inspired animations (professional, restrained, reduced-motion safe) */
+@keyframes heoslWaveDrift {
+  0%,
+  100% {
+    transform: translateX(0px);
+  }
+  50% {
+    transform: translateX(-14px);
+  }
+}
+
+@keyframes heoslStrataSlideIn {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scaleX(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scaleX(1);
+  }
+}
+
+.heosl-wave-animate {
+  animation: heoslWaveDrift 7.5s ease-in-out infinite;
+}
+
+.heosl-wave-animate-slow {
+  animation: heoslWaveDrift 9.5s ease-in-out infinite reverse;
+}
+
+.heosl-strata-band {
+  opacity: 0;
+  transform-origin: left center;
+  animation: heoslStrataSlideIn 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .heosl-wave-animate,
+  .heosl-wave-animate-slow {
+    animation: none;
+  }
+  .heosl-strata-band {
+    animation: none;
+    opacity: 1;
+  }
+}

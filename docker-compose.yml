@@ -1,0 +1,209 @@
+# =============================================================================
+# HERITAGE (HEOSL) Self-Hosted Secure File-Sharing — Production Docker Compose
+#
+# Standard HTTPS (Caddy + Let's Encrypt):
+#   docker compose up -d --build
+#
+# Optional profiles:
+#   Cloudflare Tunnel (no open inbound ports): docker compose --profile cloudflare up -d
+#   Self-Hosted MinIO storage:                 docker compose --profile minio up -d
+#   ClamAV antivirus scanning:                 docker compose --profile clamav up -d
+# =============================================================================
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: heosl-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-heosl_fileshare}
+      POSTGRES_USER: ${POSTGRES_USER:-heosl_migrator}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_APP_USER: ${POSTGRES_APP_USER:-heosl_app}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?POSTGRES_APP_PASSWORD is required}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./infra/postgres/init-roles.sh:/docker-entrypoint-initdb.d/01-init-roles.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-heosl_migrator} -d ${POSTGRES_DB:-heosl_fileshare}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - internal
+
+  redis:
+    image: redis:7-alpine
+    container_name: heosl-redis
+    restart: unless-stopped
+    command: >
+      redis-server
+      --appendonly yes
+      --requirepass ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a ${REDIS_PASSWORD} ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - internal
+
+  # Runs Prisma migrations (including append-only audit_logs triggers) under migrator role
+  migrate:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: heosl-migrate
+    restart: "no"
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: ${POSTGRES_MIGRATOR_URL:?POSTGRES_MIGRATOR_URL is required}
+    command: ["npx", "prisma", "migrate", "deploy"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - internal
+
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: heosl-api
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      API_PORT: 4000
+      STORAGE_LOCAL_PATH: /data/heosl-files
+      LOG_DIR: /var/log/heosl-fileshare
+    volumes:
+      - ${HOST_STORAGE_PATH:-/data/heosl-files}:/data/heosl-files
+      - ${HOST_LOG_PATH:-/var/log/heosl-fileshare}:/var/log/heosl-fileshare
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    networks:
+      - internal
+
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: heosl-worker
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      STORAGE_LOCAL_PATH: /data/heosl-files
+      LOG_DIR: /var/log/heosl-fileshare
+    command: ["node", "dist/worker.js"]
+    volumes:
+      - ${HOST_STORAGE_PATH:-/data/heosl-files}:/data/heosl-files
+      - ${HOST_LOG_PATH:-/var/log/heosl-fileshare}:/var/log/heosl-fileshare
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+    networks:
+      - internal
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        # Leave empty so browser requests hit same-origin Caddy reverse proxy (/api/*)
+        NEXT_PUBLIC_API_URL: ""
+        NEXT_PUBLIC_MAX_FILE_SIZE_BYTES: ${MAX_FILE_SIZE_BYTES:-1610612736}
+        NEXT_PUBLIC_TUS_CHUNK_SIZE_BYTES: ${TUS_CHUNK_SIZE_BYTES:-8388608}
+    container_name: heosl-frontend
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      INTERNAL_API_URL: http://api:4000
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - internal
+
+  # Reverse Proxy with Automatic Let's Encrypt HTTPS
+  caddy:
+    image: caddy:2-alpine
+    container_name: heosl-caddy
+    restart: unless-stopped
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - frontend
+      - api
+    networks:
+      - internal
+
+  # Optional: Cloudflare Tunnel (Zero Inbound Firewall Ports)
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: heosl-cloudflared
+    profiles: ["cloudflare"]
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN}
+    depends_on:
+      - caddy
+    networks:
+      - internal
+
+  # Optional: Self-Hosted MinIO Object Storage (when STORAGE_DRIVER=minio)
+  minio:
+    image: minio/minio:latest
+    container_name: heosl-minio
+    profiles: ["minio"]
+    restart: unless-stopped
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:-heosladmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:-CHANGE_ME_MINIO_PASSWORD}
+    command: server /data --console-address ":9001"
+    volumes:
+      - ${HOST_MINIO_PATH:-/data/heosl-minio}:/data
+    networks:
+      - internal
+
+  # Optional: Self-Hosted ClamAV Antivirus Scanner (when CLAMAV_ENABLED=true)
+  clamav:
+    image: clamav/clamav-debian:stable
+    container_name: heosl-clamav
+    profiles: ["clamav"]
+    restart: unless-stopped
+    volumes:
+      - clamav_db:/var/lib/clamav
+    networks:
+      - internal
+
+volumes:
+  postgres_data:
+  redis_data:
+  caddy_data:
+  caddy_config:
+  clamav_db:
+
+networks:
+  internal:
+    driver: bridge

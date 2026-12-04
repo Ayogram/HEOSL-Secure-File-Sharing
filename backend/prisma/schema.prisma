@@ -1,0 +1,225 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  USER
+}
+
+enum StorageDriver {
+  LOCAL
+  MINIO
+}
+
+enum ScanStatus {
+  SKIPPED
+  PENDING
+  CLEAN
+  INFECTED
+}
+
+enum UploadSessionStatus {
+  UPLOADING
+  COMPLETED
+  ABORTED
+}
+
+enum AuditEventType {
+  FILE_UPLOADED
+  LINK_ACCESSED
+  EMAIL_VERIFIED
+  OTP_SENT
+  OTP_VERIFIED
+  OTP_FAILED
+  OTP_LOCKED
+  FILE_DOWNLOADED
+  FILE_DELETED
+  FILE_EXPIRED_PURGED
+  FILE_INFECTED_REJECTED
+  QUOTA_WARNING
+  USER_CREATED
+  USER_UPDATED
+  USER_DISABLED
+  USER_LOGIN
+  USER_LOGOUT
+}
+
+model User {
+  id           String         @id @default(uuid()) @db.Uuid
+  email        String         @unique @db.VarChar(255)
+  fullName     String         @map("full_name") @db.VarChar(160)
+  passwordHash String         @map("password_hash") @db.VarChar(255)
+  role         UserRole       @default(USER)
+  isActive     Boolean        @default(true) @map("is_active")
+  lastLoginAt  DateTime?      @map("last_login_at") @db.Timestamptz(6)
+  createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  files          File[]
+  refreshTokens  RefreshToken[]
+  uploadSessions UploadSession[]
+
+  @@index([role, isActive])
+  @@map("users")
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash") @db.VarChar(128)
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(6)
+  ipAddress String?   @map("ip_address") @db.VarChar(64)
+  userAgent String?   @map("user_agent") @db.VarChar(512)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@map("refresh_tokens")
+}
+
+model UploadSession {
+  id                String              @id @default(uuid()) @db.Uuid
+  tusId             String?             @unique @map("tus_id") @db.VarChar(128)
+  senderId          String              @map("sender_id") @db.Uuid
+  originalName      String              @map("original_name") @db.VarChar(255)
+  sanitizedName     String              @map("sanitized_name") @db.VarChar(255)
+  mimeType          String              @map("mime_type") @db.VarChar(160)
+  expectedSizeBytes BigInt              @map("expected_size_bytes")
+  recipientEmails   String[]            @map("recipient_emails")
+  note              String?             @db.Text
+  notifyRecipients  Boolean             @default(true) @map("notify_recipients")
+  expiresAt         DateTime            @map("expires_at") @db.Timestamptz(6)
+  status            UploadSessionStatus @default(UPLOADING)
+  createdAt         DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  sender User @relation(fields: [senderId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt])
+  @@index([senderId, status])
+  @@map("upload_sessions")
+}
+
+model File {
+  id             String        @id @default(uuid()) @db.Uuid
+  senderId       String        @map("sender_id") @db.Uuid
+  originalName   String        @map("original_name") @db.VarChar(255)
+  sanitizedName  String        @map("sanitized_name") @db.VarChar(255)
+  mimeType       String        @map("mime_type") @db.VarChar(160)
+  sizeBytes      BigInt        @map("size_bytes")
+  storageKey     String        @unique @map("storage_key") @db.VarChar(255)
+  storageDriver  StorageDriver @default(LOCAL) @map("storage_driver")
+  sha256Checksum String?       @map("sha256_checksum") @db.VarChar(64)
+  note             String?       @db.Text
+  notifyRecipients Boolean       @default(true) @map("notify_recipients")
+  scanStatus       ScanStatus    @default(SKIPPED) @map("scan_status")
+  expiresAt      DateTime      @map("expires_at") @db.Timestamptz(6)
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  sender       User          @relation(fields: [senderId], references: [id], onDelete: Restrict)
+  recipients   Recipient[]
+  downloadLogs DownloadLog[]
+
+  @@index([senderId, createdAt(sort: Desc)])
+  @@index([expiresAt])
+  @@index([createdAt(sort: Desc)])
+  @@map("files")
+}
+
+model Recipient {
+  id                String    @id @default(uuid()) @db.Uuid
+  fileId            String    @map("file_id") @db.Uuid
+  email             String    @db.VarChar(255)
+  tokenHash         String    @unique @map("token_hash") @db.VarChar(128)
+  emailVerifiedAt   DateTime? @map("email_verified_at") @db.Timestamptz(6)
+  lastAccessedAt    DateTime? @map("last_accessed_at") @db.Timestamptz(6)
+  failedOtpAttempts Int       @default(0) @map("failed_otp_attempts")
+  lockedUntil       DateTime? @map("locked_until") @db.Timestamptz(6)
+  lastOtpSentAt     DateTime? @map("last_otp_sent_at") @db.Timestamptz(6)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  file         File          @relation(fields: [fileId], references: [id], onDelete: Cascade)
+  otpTokens    OtpToken[]
+  downloadLogs DownloadLog[]
+
+  @@index([fileId])
+  @@index([email, createdAt(sort: Desc)])
+  @@map("recipients")
+}
+
+model OtpToken {
+  id            String    @id @default(uuid()) @db.Uuid
+  recipientId   String    @map("recipient_id") @db.Uuid
+  otpHash       String    @map("otp_hash") @db.VarChar(128)
+  salt          String    @db.VarChar(64)
+  expiresAt     DateTime  @map("expires_at") @db.Timestamptz(6)
+  usedAt        DateTime? @map("used_at") @db.Timestamptz(6)
+  invalidatedAt DateTime? @map("invalidated_at") @db.Timestamptz(6)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  recipient Recipient @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+
+  @@index([recipientId, createdAt(sort: Desc)])
+  @@index([expiresAt])
+  @@map("otp_tokens")
+}
+
+model DownloadLog {
+  id             String   @id @default(uuid()) @db.Uuid
+  fileId         String   @map("file_id") @db.Uuid
+  recipientId    String   @map("recipient_id") @db.Uuid
+  recipientEmail String   @map("recipient_email") @db.VarChar(255)
+  ipAddress      String?  @map("ip_address") @db.VarChar(64)
+  userAgent      String?  @map("user_agent") @db.VarChar(512)
+  bytesServed    BigInt   @default(0) @map("bytes_served")
+  downloadedAt   DateTime @default(now()) @map("downloaded_at") @db.Timestamptz(6)
+
+  file      File      @relation(fields: [fileId], references: [id], onDelete: Cascade)
+  recipient Recipient @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+
+  @@index([fileId, downloadedAt(sort: Desc)])
+  @@index([recipientId, downloadedAt(sort: Desc)])
+  @@index([downloadedAt(sort: Desc)])
+  @@map("download_logs")
+}
+
+/// APPEND-ONLY PERMANENT AUDIT LEDGER.
+/// Protected by PostgreSQL triggers (BEFORE UPDATE/DELETE/TRUNCATE) and restricted DB role permissions.
+/// Records in this table are NEVER updated or deleted, even by administrators.
+model AuditLog {
+  id                   BigInt         @id @default(autoincrement())
+  eventType            AuditEventType @map("event_type")
+  fileId               String?        @map("file_id") @db.Uuid
+  fileName             String?        @map("file_name") @db.VarChar(255)
+  fileSizeBytes        BigInt?        @map("file_size_bytes")
+  senderId             String?        @map("sender_id") @db.Uuid
+  senderEmail          String?        @map("sender_email") @db.VarChar(255)
+  recipientEmails      String[]       @default([]) @map("recipient_emails")
+  recipientTokenHashes String[]       @default([]) @map("recipient_token_hashes")
+  actorUserId          String?        @map("actor_user_id") @db.Uuid
+  actorEmail           String?        @map("actor_email") @db.VarChar(255)
+  ipAddress            String?        @map("ip_address") @db.VarChar(64)
+  userAgent            String?        @map("user_agent") @db.VarChar(512)
+  fileUploadedAt       DateTime?      @map("file_uploaded_at") @db.Timestamptz(6)
+  fileExpiresAt        DateTime?      @map("file_expires_at") @db.Timestamptz(6)
+  fileDeletedAt        DateTime?      @map("file_deleted_at") @db.Timestamptz(6)
+  accessedAt           DateTime?      @map("accessed_at") @db.Timestamptz(6)
+  downloadedAt         DateTime?      @map("downloaded_at") @db.Timestamptz(6)
+  deletedByEmail       String?        @map("deleted_by_email") @db.VarChar(255)
+  metadata             Json?          @db.JsonB
+  createdAt            DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([senderId, createdAt(sort: Desc)])
+  @@index([createdAt(sort: Desc)])
+  @@index([fileId, eventType])
+  @@index([eventType, createdAt(sort: Desc)])
+  @@map("audit_logs")
+}
