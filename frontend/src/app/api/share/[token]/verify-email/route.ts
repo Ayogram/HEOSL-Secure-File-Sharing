@@ -145,6 +145,7 @@ export async function POST(
       eventType: 'OTP_SENT',
       fileId: file.id,
       fileName: file.sanitized_name,
+      fileSizeBytes: Number(file.size_bytes),
       senderId: file.sender_id,
       senderEmail: sender?.email || null,
       recipientEmails: [rec.email],

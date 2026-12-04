@@ -219,21 +219,22 @@ export function FileTable({
               </tr>
             ) : (
               items.map((item) => (
-                <tr key={item.fileId} className="hover:bg-heosl-bg/60">
-                  <td className="max-w-[230px] truncate px-4 py-3">
+                <tr key={item.fileId} className="align-top hover:bg-heosl-bg/60">
+                  <td className="min-w-[180px] max-w-[260px] break-words whitespace-normal px-4 py-3 leading-relaxed">
                     <FileNameCell name={item.fileName} status={item.status as FileStatus} />
                   </td>
                   <td className="whitespace-nowrap px-4 py-3 tabular-nums text-heosl-slate">
                     {formatBytes(item.sizeBytes)}
                   </td>
-                  <td className="max-w-[210px] truncate px-4 py-3 text-slate-700">
+                  <td className="min-w-[180px] max-w-[240px] break-all whitespace-normal px-4 py-3 leading-relaxed text-slate-700">
                     {mode === 'sent' ? (
-                      <span title={item.recipients.join(', ')}>
-                        {item.recipients.slice(0, 2).join(', ')}
-                        {item.recipients.length > 2 && ` +${item.recipients.length - 2}`}
-                      </span>
+                      <div className="flex flex-col gap-0.5">
+                        {item.recipients.map((r) => (
+                          <span key={r}>{r}</span>
+                        ))}
+                      </div>
                     ) : (
-                      <span title={item.senderEmail}>{item.senderEmail}</span>
+                      <span>{item.senderEmail}</span>
                     )}
                   </td>
                   <td className="whitespace-nowrap px-4 py-3 tabular-nums text-heosl-slate">

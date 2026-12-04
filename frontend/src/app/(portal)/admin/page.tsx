@@ -705,19 +705,19 @@ export default function AdminPage() {
 
           <Card className="overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[860px] border-collapse text-left text-xs">
+              <table className="w-full min-w-[980px] border-collapse text-left text-xs">
                 <thead>
                   <tr className="border-b border-heosl-border bg-heosl-bg text-[11px] font-bold uppercase tracking-wider text-heosl-charcoal">
-                    <th className="px-3.5 py-3">ID</th>
-                    <th className="px-3.5 py-3">Timestamp</th>
-                    <th className="px-3.5 py-3">Event</th>
-                    <th className="px-3.5 py-3">File Name</th>
-                    <th className="px-3.5 py-3">Size</th>
-                    <th className="px-3.5 py-3">Owner / Actor</th>
-                    <th className="px-3.5 py-3">Recipients</th>
-                    <th className="px-3.5 py-3">Accessed At</th>
-                    <th className="px-3.5 py-3">Downloaded At</th>
-                    <th className="px-3.5 py-3">IP</th>
+                    <th className="px-3 py-3">ID</th>
+                    <th className="px-3 py-3">Timestamp</th>
+                    <th className="px-3 py-3">Event</th>
+                    <th className="min-w-[180px] px-3 py-3">File Name &amp; Lifecycle</th>
+                    <th className="px-3 py-3">Size</th>
+                    <th className="min-w-[180px] px-3 py-3">Owner / Actor</th>
+                    <th className="min-w-[190px] px-3 py-3">Recipients</th>
+                    <th className="px-3 py-3">Accessed At</th>
+                    <th className="px-3 py-3">Downloaded At</th>
+                    <th className="px-3 py-3">IP</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-heosl-border/70">
@@ -735,37 +735,69 @@ export default function AdminPage() {
                     </tr>
                   ) : (
                     auditData.items.map((row) => (
-                      <tr key={row.id} className="hover:bg-heosl-bg/60">
-                        <td className="px-3.5 py-2.5 font-mono text-[11px] text-heosl-slate">
+                      <tr key={row.id} className="align-top hover:bg-heosl-bg/60">
+                        <td className="whitespace-nowrap px-3 py-3 font-mono text-[11px] text-heosl-slate">
                           #{row.id}
                         </td>
-                        <td className="whitespace-nowrap px-3.5 py-2.5 tabular-nums text-heosl-slate">
+                        <td className="whitespace-nowrap px-3 py-3 tabular-nums text-heosl-slate">
                           {formatDateTime(row.createdAt)}
                         </td>
-                        <td className="whitespace-nowrap px-3.5 py-2.5">
+                        <td className="whitespace-nowrap px-3 py-3">
                           <span className="inline-block rounded-[4px] bg-heosl-navy/10 px-2 py-0.5 text-[10px] font-bold text-heosl-navy">
                             {row.eventType}
                           </span>
                         </td>
-                        <td className="max-w-[200px] truncate px-3.5 py-2.5 font-medium text-slate-900">
-                          {row.fileName || '—'}
+                        <td className="min-w-[180px] max-w-[260px] break-words whitespace-normal px-3 py-3 leading-relaxed">
+                          <div className="font-medium text-slate-900">{row.fileName || '—'}</div>
+                          {row.fileExpiresAt && (
+                            <div className="mt-0.5 text-[11px] text-heosl-slate">
+                              Expires: {formatDateTime(row.fileExpiresAt)}
+                            </div>
+                          )}
+                          {row.fileDeletedAt && (
+                            <div className="mt-0.5 text-[11px] text-red-700">
+                              Deleted: {formatDateTime(row.fileDeletedAt)}
+                              {row.deletedByEmail ? ` (${row.deletedByEmail})` : ''}
+                            </div>
+                          )}
                         </td>
-                        <td className="whitespace-nowrap px-3.5 py-2.5 tabular-nums text-heosl-slate">
+                        <td className="whitespace-nowrap px-3 py-3 tabular-nums text-heosl-slate">
                           {row.fileSizeBytes !== null ? formatBytes(row.fileSizeBytes) : '—'}
                         </td>
-                        <td className="max-w-[180px] truncate px-3.5 py-2.5 text-heosl-charcoal">
-                          {row.actorEmail || row.senderEmail || '—'}
+                        <td className="min-w-[180px] max-w-[240px] break-all whitespace-normal px-3 py-3 leading-relaxed text-heosl-charcoal">
+                          {row.senderEmail && row.actorEmail && row.senderEmail !== row.actorEmail ? (
+                            <div className="space-y-0.5">
+                              <div>
+                                <span className="font-semibold text-heosl-slate">Actor: </span>
+                                {row.actorEmail}
+                              </div>
+                              <div>
+                                <span className="font-semibold text-heosl-slate">Owner: </span>
+                                {row.senderEmail}
+                              </div>
+                            </div>
+                          ) : (
+                            row.actorEmail || row.senderEmail || '—'
+                          )}
                         </td>
-                        <td className="max-w-[180px] truncate px-3.5 py-2.5 text-heosl-slate">
-                          {row.recipientEmails.length > 0 ? row.recipientEmails.join(', ') : '—'}
+                        <td className="min-w-[190px] max-w-[250px] break-all whitespace-normal px-3 py-3 leading-relaxed text-heosl-slate">
+                          {row.recipientEmails.length > 0 ? (
+                            <div className="flex flex-col gap-0.5">
+                              {row.recipientEmails.map((email) => (
+                                <span key={email}>{email}</span>
+                              ))}
+                            </div>
+                          ) : (
+                            '—'
+                          )}
                         </td>
-                        <td className="whitespace-nowrap px-3.5 py-2.5 tabular-nums text-heosl-slate">
+                        <td className="whitespace-nowrap px-3 py-3 tabular-nums text-heosl-slate">
                           {formatDateTime(row.accessedAt)}
                         </td>
-                        <td className="whitespace-nowrap px-3.5 py-2.5 tabular-nums text-heosl-slate">
+                        <td className="whitespace-nowrap px-3 py-3 tabular-nums text-heosl-slate">
                           {formatDateTime(row.downloadedAt)}
                         </td>
-                        <td className="whitespace-nowrap px-3.5 py-2.5 font-mono text-[11px] text-heosl-slate">
+                        <td className="break-all whitespace-normal px-3 py-3 font-mono text-[11px] text-heosl-slate">
                           {row.ipAddress || '—'}
                         </td>
                       </tr>
